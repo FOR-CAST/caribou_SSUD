@@ -163,6 +163,12 @@ test_that("timeSinceLayers() takes the more recent of modelLand's and the simula
   expect_equal(out$ts_fire_1200[1][[1]], 2035 - mean(c(2020, 2032, 2027)))
   expect_error(timeSinceLayers("ts_fire_1200", base, 2035, 2025, 200, coarse = "max"), "'recent' or 'mean'")
 
+  ## a layer with a fill rule gets the rule's value where it has no event, not ts_else
+  out <- timeSinceLayers(c("ts_fire_240", "ts_fire_1200"), base, 2035, 2025, 200, simTs,
+                         coarse = "recent", fillValues = c(ts_fire_240 = 100))
+  expect_equal(unlist(out$ts_fire_240[1:5]), c(15, 3, 100, 8, 100), ignore_attr = TRUE)
+  expect_equal(out$ts_fire_1200[100][[1]], 200)
+
   ## no simulation fires: modelLand's layer only ages
   aged <- timeSinceLayers("ts_fire_240", base, 2035, 2025, 200)
   expect_equal(unlist(aged[1:4]), c(15, 20, 200, 200), ignore_attr = TRUE)

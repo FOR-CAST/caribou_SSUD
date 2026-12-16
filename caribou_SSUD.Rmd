@@ -136,7 +136,7 @@ knitr::kable(df_params, caption = "List of (ref:caribou-SSUD) parameters and the
   In dynamic mode it also schedules the two events below, from `predictStartYear` every `predictionInterval` years, and in the last year when `predictLastYear` is `TRUE`.
 - `simLayers` (dynamic mode): rebuilds the layers that change, on top of the layers that do not (`fixedSSUD`), and writes the stack:
   - forest cover: the simulated cohorts classed into forest types, as a share of each cell at the layer's resolution (and of a circle around it, for layers `movingWindow` picks);
-  - time since fire: the most recent of `modelLand`'s fire and the simulation's, in years; cells that never burned get `ts_else`, or keep counting from `noEventYear` when it is set;
+  - time since fire: the most recent of `modelLand`'s fire and the simulation's, in years; cells that never burned get the value in the model's fill rules (`covarFill`), so forecasts match the baseline and the fit; without a rule for the layer, `ts_else`, or they keep counting from `noEventYear` when it is set;
   - time since harvest: `modelLand`'s, aged to the year;
   - distances: the smaller of `modelLand`'s distance and the distance to the simulated features of that class, so features outside the simulated area, or of classes the simulation does not add, still count; `_adj` layers are capped again. Distances with no class in `disturbanceClasses` stay as in `modelLand`.
 - `calcSimPde` (dynamic mode): maps habitat use on the rebuilt layers with the same models as the baseline, into `simPde` and `simPdeMap`, and writes them.

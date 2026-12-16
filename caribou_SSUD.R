@@ -22,7 +22,8 @@ defineModule(sim, list(
                     paste0("Years since disturbance given to cells with no recorded disturbance (e.g.",
                            " never burned) in the time-since-fire and time-since-harvest layers. Use the",
                            " value the model was fit with (hsaCEtool's `ts_nodata`; 200 for the northern",
-                           " mountain models).")),
+                           " mountain models). In forecasts, a layer with a fill rule (covarFill) gets the",
+                           " rule's value instead.")),
     defineParameter("baselineYear", "integer", 2025L, NA, NA,
                     paste0("The year modelLand describes: its time-since layers (e.g. ts_fire_240) count",
                            " years back from it. Forecasts count from it too, and the simulation should",
@@ -236,7 +237,9 @@ defineModule(sim, list(
                               '`value` (e.g. 200, "no fire") and `indicator` (a 0/1 term marking filled',
                               'cells, e.g. `forest_age_90_end_na`, read from the layer `forest_age_90_na`;',
                               'empty if none). Applied to modelLand for the baseline and the fixed layers,',
-                              'and to each forecast year\'s layers; one table for all models run. If not',
+                              'and to each forecast year\'s layers; in forecasts, a time since disturbance',
+                              'with a rule gets its value where there was no event, not ts_else. One table',
+                              'for all models run. If not',
                               'supplied, read from `<coefficientsModel>_fill.csv` in the model\'s zip, when',
                               'it has one; without it, missing cells stay missing, with a warning.')),
     expectsInput("cohortData", "data.table",
@@ -411,12 +414,13 @@ doEvent.caribou_SSUD = function(sim, eventTime, eventType) {
         layers = names(sources), sources = sources, year = thisYear, modelLand = land, grid = grid,
         objs = list(cohortData = sim$cohortData, pixelGroupMap = sim$pixelGroupMap, sppEquiv = sim$sppEquiv,
                     timeSinceFire = sim$timeSinceFire, forestBaseline = sim$forestBaseline,
-                    disturbanceList = sim$disturbanceList, buffer = sim$buffer),
+                    disturbanceList = sim$disturbanceList, buffer = sim$buffer,
+                    covarFill = sim$covarFill),
         p = P(sim)
       )
 
       # the model's fill rules, as for the baseline (time since disturbance already has no gaps here:
-      # forecasts give cells with no event ts_else)
+      # a cell with no event got its layer's fill value, or ts_else without one)
       if (!is.null(sim$covarFill)) simLand <- applyModelFill(simLand, sim$covarFill)
 
       # Bundle into env for make_pde eval()

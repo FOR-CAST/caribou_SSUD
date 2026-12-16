@@ -51,6 +51,14 @@ test_that("applyModelFill() skips rules for layers the landscape lacks, and NULL
   expect_error(applyModelFill(fill_land(), fill_rules()[, .(layer, value)]), "indicator")
 })
 
+test_that("timeSinceFill() gives each layer's first fill value, or NULL without rules", {
+  fill <- rbind(fill_rules(), data.table::data.table(
+    covariate = "ts_fire_90_start", layer = "ts_fire_90", value = 1, indicator = NA, source = "ts_nodata"
+  ))
+  expect_identical(timeSinceFill(fill), c(ts_fire_90 = 200, forest_age_90 = 180))
+  expect_null(timeSinceFill(NULL))
+})
+
 test_that("fillModelLand() warns without fill rules only when the models read a time since", {
   expect_warning(fillModelLand(fill_land(), NULL, c("ts_fire_90", "elev_90")), "ts_fire_90")
   expect_no_warning(fillModelLand(fill_land(), NULL, "elev_90"))

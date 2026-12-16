@@ -170,9 +170,11 @@ forestLayer <- function(name, nowCells, startCells, modelLand, radius = NA, mode
 # event year is `noEventYear` or earlier (a modelLand that stores "never" as years since a stand-in
 # year, e.g. 1900). Coarser layers take, of the grid cells' event years (cells with no event left
 # out), the most recent (`coarse` "recent") or the mean ("mean"). Then years since = year - event
-# year; a cell with no event gets `tsElse`, or year - noEventYear when that is set
+# year; a cell with no event gets `tsElse`, or year - noEventYear when that is set, unless
+# `fillValues` (numbers named by layer, from the model's fill rules, see timeSinceFill()) gives the
+# layer its own value: the one the model was fit with
 timeSinceLayers <- function(names, baseLayer, year, baselineYear, tsElse, simTimeSince = NULL,
-                            coarse = "mean", noEventYear = NA) {
+                            coarse = "mean", noEventYear = NA, fillValues = NULL) {
   fun <- switch(coarse, recent = "max", mean = "mean",
                 stop("fireCoarse / harvestCoarse must be 'recent' or 'mean'", call. = FALSE))
 
@@ -190,11 +192,20 @@ timeSinceLayers <- function(names, baseLayer, year, baselineYear, tsElse, simTim
   fill <- if (is.na(noEventYear)) tsElse else year - noEventYear
   out <- lapply(names, function(n) {
     ts <- year - toResolution(eventYear, parseLayerName(n)$res, fun)
-    ts <- terra::ifel(is.na(ts), fill, ts)
+    f <- if (n %in% names(fillValues)) fillValues[[n]] else fill
+    ts <- terra::ifel(is.na(ts), f, ts)
     names(ts) <- n
     ts
   })
   terra::rast(out)
+}
+
+# the value each layer gets where it has no event, from the model's fill rules (`covarFill`, see
+# applyModelFill()): the first rule for each layer, numbers named by layer; NULL without rules
+timeSinceFill <- function(covarFill) {
+  if (is.null(covarFill) || !nrow(covarFill)) return(NULL)
+  first <- !duplicated(covarFill$layer)
+  setNames(as.numeric(covarFill$value[first]), covarFill$layer[first])
 }
 
 # the modelLand layer a time-since covariate starts from: the one with the same covariate on the grid
@@ -211,7 +222,7 @@ timeSinceBase <- function(stem, modelLand, cellSize) {
 # the forecast landscape for `year`: every layer in `layers`, by its source (layerSources()). Static
 # layers (no source, or a source whose objects the sim lacks) come from modelLand; `objs` holds the
 # sim's objects (cohortData, pixelGroupMap, sppEquiv, timeSinceFire, forestBaseline,
-# disturbanceList, buffer); `p` the module's parameters. Returns a SpatRaster with one layer per name
+# disturbanceList, buffer, covarFill); `p` the module's parameters. Returns a SpatRaster with one layer per name
 buildForecastLayers <- function(layers, sources, year, modelLand, grid, objs, p) {
 
   info <- parseLayerName(layers)
@@ -264,7 +275,8 @@ buildForecastLayers <- function(layers, sources, year, modelLand, grid, objs, p)
       out[ns] <- as.list(timeSinceLayers(ns, timeSinceBase(stem, modelLand, cellSize), year,
                                          p$baselineYear, p$ts_else, simTs,
                                          coarseRule(src, p),
-                                         noEventYearFor(src, p$noEventYear)))
+                                         noEventYearFor(src, p$noEventYear),
+                                         timeSinceFill(objs$covarFill)))
     }
   }
 
