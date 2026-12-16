@@ -33,6 +33,7 @@
 - When `modelLand`, `iSSAmodels` or `studyArea_juris` cannot be downloaded from `outputFolderID`, the module stops with a message saying which file is missing and to supply the object instead.
 - Fire layers count only the fires the simulation burned: scfm's fire year is used where it is `baselineYear` or later. A `timeSinceFire` that starts from stand age (as YT_caribou's does) used to make every stand read as burned at its age, in place of `ts_else` where `modelLand` has no fire.
 - The module's version is now 0.0.1.9000 (development after 0.0.1); the manual reads its bibliography from `citation.bib`.
+- The module's citation (`citation.bib`) escapes the underscore in its title (`caribou\_SSUD`): a LaTeX bibliography (biblatex) that cited it stopped with "Missing $ inserted".
 
 # caribou_SSUD 0.0.1 (21 February 2025)
 
