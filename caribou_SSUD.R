@@ -229,6 +229,16 @@ defineModule(sim, list(
                               '`<model>_seasons.csv` gives it. If not supplied, read from',
                               '`<coefficientsModel>_seasons.csv` in the model\'s zip, when it has one (models',
                               'fit before hsaCEtool wrote this table do not).')),
+    expectsInput(objectName = 'covarFill', objectClass = 'data.table',
+                 desc = paste('What the model tables filled where a covariate was missing, which the',
+                              'layer stacks leave missing, as hsaCEtool\'s `<model>_fill.csv` gives it: one',
+                              'row per rule, in the order applied, with columns `layer` (e.g. `ts_fire_240`),',
+                              '`value` (e.g. 200, "no fire") and `indicator` (a 0/1 term marking filled',
+                              'cells, e.g. `forest_age_90_end_na`, read from the layer `forest_age_90_na`;',
+                              'empty if none). Applied to modelLand for the baseline and the fixed layers,',
+                              'and to each forecast year\'s layers; one table for all models run. If not',
+                              'supplied, read from `<coefficientsModel>_fill.csv` in the model\'s zip, when',
+                              'it has one; without it, missing cells stay missing, with a warning.')),
     expectsInput("cohortData", "data.table",
                  desc = paste("`data.table` with cohort-level information on age and biomass, by `pixelGroup` and ecolocation",
                               "(i.e., `ecoregionGroup`). If supplied, it must have the following columns: `pixelGroup` (integer),",
@@ -404,6 +414,10 @@ doEvent.caribou_SSUD = function(sim, eventTime, eventType) {
                     disturbanceList = sim$disturbanceList, buffer = sim$buffer),
         p = P(sim)
       )
+
+      # the model's fill rules, as for the baseline (time since disturbance already has no gaps here:
+      # forecasts give cells with no event ts_else)
+      if (!is.null(sim$covarFill)) simLand <- applyModelFill(simLand, sim$covarFill)
 
       # Bundle into env for make_pde eval()
       sim$simEnv[[key]] <- list2env(
@@ -600,6 +614,11 @@ doEvent.caribou_SSUD = function(sim, eventTime, eventType) {
     if (!suppliedElsewhere("iSSAseasons", sim)) {
       sim$iSSAseasons <- readZipSeasons(file.path(dPath, modelZip), P(sim)$coefficientsModel)
     }
+
+    # the model's fill rules, if its zip has them
+    if (!suppliedElsewhere("covarFill", sim)) {
+      sim$covarFill <- readZipTable(file.path(dPath, modelZip), P(sim)$coefficientsModel, "_fill.csv")
+    }
   }
 
   # load jurisdictional study areas, needed only for regional models
@@ -648,12 +667,22 @@ setupBaseline <- function(sim, objects = c("fixedSSUD", "pde")) {
   modelNames <- pdeModelNames(P(sim)$simulationScale, P(sim)$jurisdiction)
   mods <- pdeModels(modelNames, sim$iSSAmodels, sim$iSSAcoefficients)
 
+  # modelLand with the model's fill rules applied (made once, when first needed): the fixed layers
+  # and the baseline are made from it; modelLand itself stays as given, the base for forecasts
+  land <- NULL
+  filledLand <- function() {
+    if (is.null(land)) {
+      land <<- fillModelLand(sim$modelLand, sim$covarFill, unique(unlist(lapply(mods, modelLayerNames))))
+    }
+    land
+  }
+
   # forecast setup: the landscape layers that stay fixed (those no dynamicLayers pattern matches)
   if (P(sim)$simulationProcess == "dynamic") {
 
     if ("fixedSSUD" %in% objects && is.null(sim$fixedSSUD)) {
       sources <- forecastSources(sim, modelNames)
-      sim$fixedSSUD <- makeFixedSSUD(sim$modelLand, names(sources)[is.na(sources)])
+      sim$fixedSSUD <- makeFixedSSUD(filledLand(), names(sources)[is.na(sources)])
     }
   }
 
@@ -669,11 +698,12 @@ setupBaseline <- function(sim, objects = c("fixedSSUD", "pde")) {
     } else {
       message("Building baseline PDEs for: ", paste(modelNames, collapse = ", "))
 
-      envlayers <- list2env(setNames(lapply(names(sim$modelLand), function(n) sim$modelLand[[n]]), names(sim$modelLand)),
+      baseLand <- filledLand()
+      envlayers <- list2env(setNames(lapply(names(baseLand), function(n) baseLand[[n]]), names(baseLand)),
                             parent = baseenv())
 
       # stops naming any layer the models read that modelLand lacks; warns if one may need `_adj`
-      checkModelLayers(mods, names(sim$modelLand), warnCapped = TRUE)
+      checkModelLayers(mods, names(baseLand), warnCapped = TRUE)
 
       # saved in init (see there)
       ud <- makePDEs(mods = mods,

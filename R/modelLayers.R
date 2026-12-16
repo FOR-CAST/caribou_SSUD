@@ -1,7 +1,14 @@
+# a variable read from a landscape layer: `<layer>_end`, `<layer>_start`, or a fill indicator
+# `<layer>_end_na` (see readModelTerms())
+layerVarPattern <- "_(end|start)(_na)?$"
+
 # reads a model's end-of-step terms (those naming a variable ending in `_end`); each term is split at
 # `:` into its parts. Returns a list:
 # - `layers`: the landscape layers read, without `_end`, e.g. "prop_forest_240" from
-#   "prop_forest_240_end:prop_forest_1200_end";
+#   "prop_forest_240_end:prop_forest_1200_end". In those terms, a variable at the step start
+#   (`_start`, e.g. "prop_rock_4950_start" in a functional response) is read from its layer at the
+#   same cell ("prop_rock_4950"), and a fill indicator from its 0/1 layer ("forest_age_90_na" for
+#   "forest_age_90_end_na", made by applyModelFill());
 # - `categorical`: one row per level of a categorical layer, which glmmTMB names as the variable then
 #   the level, e.g. "lc_endopen" (layer "lc", level "open");
 # - `seasons`: the seasons these terms are for, e.g. "winter" from "seasonwinter:prop_forest_240_end"
@@ -22,8 +29,8 @@ readModelTerms <- function(mod) {
   for (p in parts) {
     vars <- tryCatch(all.vars(str2lang(p)), error = function(e) NULL)
 
-    if (!is.null(vars) && length(vars) && all(grepl("_end$", vars))) {
-      layers <- c(layers, sub("_end$", "", vars))
+    if (!is.null(vars) && length(vars) && all(grepl(layerVarPattern, vars))) {
+      layers <- c(layers, sub(layerVarPattern, "\\2", vars))
 
     } else if (grepl("^[A-Za-z.][A-Za-z0-9._]*_end.", p)) {
       # a categorical layer: the variable name up to its first `_end`, then the level
@@ -74,7 +81,12 @@ checkModelLayers <- function(mods, layerNames, warnCapped = FALSE) {
     if (length(missing)) {
       stop("The '", mn, "' model reads these layers, which the landscape lacks: ",
            paste(missing, collapse = ", "), ". Supply the modelLand this model was fit on (a run",
-           " that does not supply modelLand downloads the boreal one).", call. = FALSE)
+           " that does not supply modelLand downloads the boreal one)",
+           if (any(grepl("_na$", missing))) {
+             paste0("; a layer ending in _na is made from the model's fill rules (covarFill,",
+                    " hsaCEtool's <model>_fill.csv), which were not supplied or do not name it")
+           },
+           ".", call. = FALSE)
     }
 
     capped <- needed[!grepl("_adj$", needed) & paste0(needed, "_adj") %in% layerNames]

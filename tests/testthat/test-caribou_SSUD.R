@@ -539,3 +539,22 @@ test_that("registerPdeFiles() lists the files in outputs(sim) as saved, under th
   expect_true(all(out$saved))
   expect_identical(unique(out$package), "terra")
 })
+
+test_that("a static run fills modelLand with covarFill before making the baseline, and warns without it (#31)", {
+  skip_if_not_installed("SpaDES.core")
+  paths <- local_spades_sandbox()
+
+  x <- fixture_envlayers()$x
+  ts <- terra::rast(x, vals = c(NA, 0, 10, NA))
+  coefs <- data.table::data.table(term = c("x_end", "I(log(ts_fire_240_end + 1))"), estimate = c(0.5, 0.25))
+  fill <- data.table::data.table(layer = "ts_fire_240", value = 200, indicator = NA_character_)
+  objs <- list(iSSAmodels = list(global = coefs), modelLand = list(x = x, ts_fire_240 = ts),
+               studyAreaCaribou = fixture_area())
+
+  sim <- suppressMessages(run_simInit(paths, c(objs, list(covarFill = fill))))
+  filled <- list2env(list(x = x, ts_fire_240 = terra::rast(x, vals = c(200, 0, 10, 200))), parent = baseenv())
+  made <- makePDEs(list(global = coefs), filled, studyAreaCaribou = fixture_area())
+  expect_equal(terra::values(sim$pde$global), terra::values(made$pde$global))
+
+  expect_warning(suppressMessages(run_simInit(paths, objs)), "issue #31")
+})

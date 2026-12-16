@@ -90,8 +90,12 @@ make_pde <- function(mod, lsRasters, studyArea, normalize = TRUE) {
   setnames(fixEff, 'term', 'var')
 
   selectionCoefs <- fixEff[var %like% '_end']
-  # drop '_end', and the I of an I() wrapper, not a capital I inside a covariate's name
+  # drop '_end', and the I of an I() wrapper, not a capital I inside a covariate's name. A variable
+  # at the step start (`_start`, e.g. the availability in a functional response) is read from the
+  # same cell's layer, as if the step started there; so is a fill indicator (`<layer>_end_na`, read
+  # from `<layer>_na`, see applyModelFill())
   selectionCoefs[, expr := gsub('_end', '', gsub('\\bI\\(', '(', var, perl = TRUE))]
+  selectionCoefs[, expr := gsub('_start\\b', '', expr, perl = TRUE)]
   selectionCoefs[, expr := gsub(':', '*', expr)]
 
   numerator <- lapply(

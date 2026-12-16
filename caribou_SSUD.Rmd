@@ -67,10 +67,15 @@ The module needs the model and the landscape the model reads (Table \@ref(tab:mo
   If not supplied, the global model's table is read from `<coefficientsModel>_fixed.csv` in the model's zip file, `<project>_model_<coefficientsModel>.zip`, in the Google Drive folder `modelsFolderID`; with `project = NA`, the models are read from `iSSAmodels.RData` in `outputFolderID` (for models not fit with hsaCEtool).
   (`iSSAcoefficients`, one table for the global model, still works but is deprecated.)
 - For a model with seasons, `iSSAseasons`, the days in each season, used to weight the full-year map; read from the model's zip file when it has one.
+- `covarFill`, what the model tables filled where a covariate was missing (hsaCEtool's `<model>_fill.csv`; read from the model's zip file when it has one).
+  The landscape layers leave those cells missing, e.g. time since fire where there was no fire, or stand age where there is none; the module fills them the same way (e.g. 200 years, "no fire") and makes any 0/1 layer the model uses to mark them (e.g. `forest_age_90_na` for the term `forest_age_90_end_na`).
+  Without it, those cells stay missing, and a missing term counts as 0: for time since fire, a fire this year (the module warns when a model reads a time since disturbance).
 - `modelLand`, the landscape layers, named as in the model's terms; a layer the model needs and the list lacks stops the run, naming it.
   If not supplied, the landscape the project's models were fit on is read from `model_land_<baselineYear>.tif` in `<project>_model_land_<baselineYear>.zip` in the Google Drive folder `landFolderID` (as hsaCEtool uploads it); with `project = NA`, from `modelLand.tif` in `outputFolderID`.
   The project name thus pairs each model with its landscape.
   Distances capped for the model (e.g. more than 20 km set to 21 km) carry `_adj` in their names (e.g. `dist_paved_240_adj`).
+  A term measured at the start of a step (`_start`, e.g. the availability around the animal in a functional response, `prop_rock_90_end:prop_rock_4950_start`) is read from the same cell's layer (`prop_rock_4950`), as if the step started there.
+  This is a close approximation: the steady-state formula assumes selection depends only on where a step ends, and the area around a step's start and its end overlap almost entirely when steps are short compared with the window.
 - `studyAreaCaribou`, the area the global model was fit on, and, for the regional models, `studyArea_juris`, one area per region.
   Optionally, `studyAreaReporting`, an area to normalize and bin the maps over instead (see `pdeArea`).
 - Optionally, a baseline made earlier (`pde` and `pdeMap`, or a folder, zip file or URL in `baselineSource`), so the baseline is read rather than made again.
