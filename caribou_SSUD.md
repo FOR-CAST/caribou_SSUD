@@ -1,6 +1,6 @@
 caribou_SSUD Manual
 ================
-Version 0.0.1.9000, last updated: 2026-11-23
+Version 0.0.1.9000, last updated: 2026-12-17
 
 - [caribou_SSUD Module](#caribou_ssud-module)
   - [Module Overview](#module-overview)
@@ -94,6 +94,16 @@ The module needs the model and the landscape the model reads (Table
 - For a model with seasons, `iSSAseasons`, the days in each season, used
   to weight the full-year map; read from the model’s zip file when it
   has one.
+- `covarFill`, what the model tables filled where a covariate was
+  missing (hsaCEtool’s `<model>_fill.csv`; read from the model’s zip
+  file when it has one). The landscape layers leave those cells missing,
+  e.g. time since fire where there was no fire, or stand age where there
+  is none; the module fills them the same way (e.g. 200 years, “no
+  fire”) and makes any 0/1 layer the model uses to mark them
+  (e.g. `forest_age_90_na` for the term `forest_age_90_end_na`). Without
+  it, those cells stay missing, and a missing term counts as 0: for time
+  since fire, a fire this year (the module warns when a model reads a
+  time since disturbance).
 - `modelLand`, the landscape layers, named as in the model’s terms; a
   layer the model needs and the list lacks stops the run, naming it. If
   not supplied, the landscape the project’s models were fit on is read
@@ -103,7 +113,14 @@ The module needs the model and the landscape the model reads (Table
   `modelLand.tif` in `outputFolderID`. The project name thus pairs each
   model with its landscape. Distances capped for the model (e.g. more
   than 20 km set to 21 km) carry `_adj` in their names
-  (e.g. `dist_paved_240_adj`).
+  (e.g. `dist_paved_240_adj`). A term measured at the start of a step
+  (`_start`, e.g. the availability around the animal in a functional
+  response, `prop_rock_90_end:prop_rock_4950_start`) is read from the
+  same cell’s layer (`prop_rock_4950`), as if the step started there.
+  This is a close approximation: the steady-state formula assumes
+  selection depends only on where a step ends, and the area around a
+  step’s start and its end overlap almost entirely when steps are short
+  compared with the window.
 - `studyAreaCaribou`, the area the global model was fit on, and, for the
   regional models, `studyArea_juris`, one area per region. Optionally,
   `studyAreaReporting`, an area to normalize and bin the maps over
@@ -136,6 +153,7 @@ harvest layers only age, and distances stay as in `modelLand`.
 | iSSAmodels | list | The iSSA models, as a list named by model: `global` and/or one per region in `jurisdiction` (e.g. list(global = m1, NT = m2)). Each is a fitted model (glmmTMB) or a table of its fixed-effect coefficients, one row per term, with columns `term` and `estimate` (others, e.g. those of hsaCEtool’s `<model>_fixed.csv`, are ignored); the two can be mixed. One model or table on its own is the global model. If not supplied, the global model’s table is read from `<coefficientsModel>_fixed.csv` in `<project>_model_<coefficientsModel>.zip` in `modelsFolderID`; with `project` NA, the models are read from `iSSAmodels.RData` in `outputFolderID`. | NA |
 | iSSAcoefficients | data.table | Deprecated: supply the table in `iSSAmodels` instead. One coefficient table (as in `iSSAmodels`), used as the global model when `iSSAmodels` is not supplied. | NA |
 | iSSAseasons | data.table | For a model with seasons and seasonWeights ‘length’: the model’s season table, one row per season, with columns `season` (as in the terms, e.g. `winter` for `seasonwinter`) and `days` (days per season), as hsaCEtool’s `<model>_seasons.csv` gives it. If not supplied, read from `<coefficientsModel>_seasons.csv` in the model’s zip, when it has one (models fit before hsaCEtool wrote this table do not). | NA |
+| covarFill | data.table | What the model tables filled where a covariate was missing, which the layer stacks leave missing, as hsaCEtool’s `<model>_fill.csv` gives it: one row per rule, in the order applied, with columns `layer` (e.g. `ts_fire_240`), `value` (e.g. 200, “no fire”) and `indicator` (a 0/1 term marking filled cells, e.g. `forest_age_90_end_na`, read from the layer `forest_age_90_na`; empty if none). Applied to modelLand for the baseline and the fixed layers, and to each forecast year’s layers; in forecasts, a time since disturbance with a rule gets its value where there was no event, not ts_else. One table for all models run. If not supplied, read from `<coefficientsModel>_fill.csv` in the model’s zip, when it has one; without it, missing cells stay missing, with a warning. | NA |
 | cohortData | data.table | `data.table` with cohort-level information on age and biomass, by `pixelGroup` and ecolocation (i.e., `ecoregionGroup`). If supplied, it must have the following columns: `pixelGroup` (integer), `ecoregionGroup` (factor), `speciesCode` (factor), `B` (integer in $g/m^2$), `age` (integer in years) | NA |
 | pixelGroupMap | SpatRaster | A raster layer with `pixelGroup` IDs per pixel. Pixels are grouped based on identical `ecoregionGroup`, `speciesCode`, `age` and `B` composition, even if the user supplies other initial groupings (e.g., via the `Biomass_borealDataPrep` module. | NA |
 | timeSinceFire | SpatRaster | Dynamic mode: years since each cell last burned in the simulation, NA where it has not burned (as scfmSpread keeps it), on the forecast grid. Fire layers take a cell’s fire year from it where that is more recent than modelLand’s and in baselineYear or later, so values it started with (e.g. stand age) are not read as fires. If absent, fire layers only age. | NA |
@@ -192,7 +210,7 @@ cannot disagree. Only forest layers take a window so far.
 
 | paramName | paramClass | default | min | max | paramDesc | cacheKey |
 |:---|:---|:---|:---|:---|:---|:---|
-| ts_else | integer | 200 | NA | NA | Years since disturbance given to cells with no recorded disturbance (e.g. never burned) in the time-since-fire and time-since-harvest layers. Use the value the model was fit with (hsaCEtool’s `ts_nodata`; 200 for the northern mountain models). | TRUE |
+| ts_else | integer | 200 | NA | NA | Years since disturbance given to cells with no recorded disturbance (e.g. never burned) in the time-since-fire and time-since-harvest layers. Use the value the model was fit with (hsaCEtool’s `ts_nodata`; 200 for the northern mountain models). In forecasts, a layer with a fill rule (covarFill) gets the rule’s value instead. | TRUE |
 | baselineYear | integer | 2025 | NA | NA | The year modelLand describes: its time-since layers (e.g. ts_fire_240) count years back from it. Forecasts count from it too, and the simulation should start in it (LandR’s stands at the start are compared with modelLand’s). 2025 for the northern mountain modelLand; 2022 for the boreal NWT one. | TRUE |
 | noEventYear | list | NA, NA | NA | NA | How modelLand’s time-since layers store cells with no fire (or harvest), by source: NA = such cells are NA (or ts_else or more), and forecasts give them ts_else; a year = they hold the years since that stand-in year (e.g. 1900: 122 with baselineYear 2022), and forecasts give them the years since it (year - noEventYear), as the model was fit. Either way they are left out of coarser layers’ fire years. E.g. the boreal NWT modelLand (baselineYear 2022): list(fire = 1900, harvest = 1900). | TRUE |
 | dynamicLayers | list |  | NA | NA | Dynamic mode: which of the layers the models read are forecast, and from what: a named list, source = a regular expression matched against layer names. Sources: ‘forest’ (LandR’s cohortData and pixelGroupMap), ‘fire’ (scfm’s timeSinceFire), ‘harvest’ (no forecaster yet: the layer only ages) and ‘disturbance’ (distances to anthroDisturbance_Generator’s features, see disturbanceClasses). A layer that matches no pattern stays as in modelLand (e.g. vegetation). NULL = the default, which matches layer names with a resolution (northern mountain, e.g. prop_forest_240, ts_fire_1200) and without (boreal NWT, e.g. prop_needleleaf, timeSinceFire): list(forest = ‘^prop\_(forest\_\|needleleaf$&#124;mixedforest$)’, fire = ‘^(ts_fire\_\|timeSinceFire$)', harvest = '^(ts_harv(est)?_&#124;timeSinceHarvest$)’, disturbance = ‘<sup>dist(\[</sup>u\]\|u\[^r\]\|ur\[^b\])’, i.e. names that start with ‘dist’ but not ‘disturb’, so distDisturbance is a distance and disturbance_240 is not). list() = no forecast layers. | TRUE |
@@ -249,8 +267,10 @@ cannot disagree. Only forest layers take a window so far.
     share of each cell at the layer’s resolution (and of a circle around
     it, for layers `movingWindow` picks);
   - time since fire: the most recent of `modelLand`’s fire and the
-    simulation’s, in years; cells that never burned get `ts_else`, or
-    keep counting from `noEventYear` when it is set;
+    simulation’s, in years; cells that never burned get the value in the
+    model’s fill rules (`covarFill`), so forecasts match the baseline
+    and the fit; without a rule for the layer, `ts_else`, or they keep
+    counting from `noEventYear` when it is set;
   - time since harvest: `modelLand`’s, aged to the year;
   - distances: the smaller of `modelLand`’s distance and the distance to
     the simulated features of that class, so features outside the
