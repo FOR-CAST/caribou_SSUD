@@ -48,6 +48,7 @@ jobs:
             any::knitr
             any::rmarkdown
             any::remotes
+            any::sys
             any::Require
             any::quickPlot
             any::reproducible
